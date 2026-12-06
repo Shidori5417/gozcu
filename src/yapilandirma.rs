@@ -4,12 +4,14 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 
 pub const ENV_DISCORD_WEBHOOK: &str = "GOZCU_DISCORD_WEBHOOK";
 pub const ENV_TELEGRAM_TOKEN: &str = "GOZCU_TELEGRAM_TOKEN";
 pub const ENV_NTFY_TOKEN: &str = "GOZCU_NTFY_TOKEN";
+pub const EN_AZ_ARALIK_SN: u64 = 5;
+pub const EN_FAZLA_ARALIK_SN: u64 = 7 * 24 * 60 * 60;
 
 /// Ana yapılandırma dosyası (`gozcu.toml`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -115,7 +117,8 @@ impl Default for BildirimAyarlar {
 pub struct DiscordAyarlar {
     pub etkin: bool,
     /// Doğrudan webhook URL (önerilen: `GOZCU_DISCORD_WEBHOOK` env veya `webhook_env`).
-    pub webhook_url: Option<String>,
+    #[serde(skip_serializing)]
+    pub webhook_url: Option<SecretString>,
     pub webhook_env: Option<String>,
     pub mention: Option<String>,
     pub sablon: Option<String>,
@@ -126,7 +129,8 @@ pub struct DiscordAyarlar {
 pub struct TelegramAyarlar {
     pub etkin: bool,
     pub api_taban_url: Option<String>,
-    pub bot_token: Option<String>,
+    #[serde(skip_serializing)]
+    pub bot_token: Option<SecretString>,
     pub token_env: Option<String>,
     pub chat_id: String,
     pub sablon: Option<String>,
@@ -138,7 +142,8 @@ pub struct NtfyAyarlar {
     pub etkin: bool,
     pub sunucu: String,
     pub konu: String,
-    pub token: Option<String>,
+    #[serde(skip_serializing)]
+    pub token: Option<SecretString>,
     pub token_env: Option<String>,
     pub sablon: Option<String>,
 }
@@ -271,8 +276,14 @@ impl Yapilandirma {
         if self.genel.istek_zaman_asimi_ms == 0 {
             bail!("genel.istek_zaman_asimi_ms 0 olamaz");
         }
-        if self.zamanlayici.varsayilan_aralik_sn == 0 {
-            bail!("zamanlayici.varsayilan_aralik_sn en az 1 olmalıdır");
+        if !(EN_AZ_ARALIK_SN..=EN_FAZLA_ARALIK_SN).contains(&self.zamanlayici.varsayilan_aralik_sn)
+        {
+            bail!(
+                "zamanlayici.varsayilan_aralik_sn {} ile {} saniye (7 gün) arasında olmalıdır (verilen: {})",
+                EN_AZ_ARALIK_SN,
+                EN_FAZLA_ARALIK_SN,
+                self.zamanlayici.varsayilan_aralik_sn
+            );
         }
         if self.zamanlayici.jitter_yuzde > 90 {
             bail!("zamanlayici.jitter_yuzde en fazla 90 olabilir");
@@ -289,8 +300,16 @@ impl Yapilandirma {
             if !adlar.insert(k.ad.as_str()) {
                 bail!("tekrarlayan kaynak adı: '{}'", k.ad);
             }
-            if k.aralik_sn == Some(0) {
-                bail!("'{}' için aralik_sn 0 olamaz", k.ad);
+            if let Some(aralik) = k.aralik_sn
+                && !(EN_AZ_ARALIK_SN..=EN_FAZLA_ARALIK_SN).contains(&aralik)
+            {
+                bail!(
+                    "'{}' için aralik_sn {} ile {} saniye (7 gün) arasında olmalıdır (verilen: {})",
+                    k.ad,
+                    EN_AZ_ARALIK_SN,
+                    EN_FAZLA_ARALIK_SN,
+                    aralik
+                );
             }
             if k.onay_sayisi == 0 {
                 bail!("'{}' için onay_sayisi en az 1 olmalıdır", k.ad);
@@ -314,7 +333,10 @@ impl Yapilandirma {
                     ..
                 } => {
                     if !(url.starts_with("http://") || url.starts_with("https://")) {
-                        bail!("'{}' için HTTP URL http:// veya https:// ile başlamalıdır", k.ad);
+                        bail!(
+                            "'{}' için HTTP URL http:// veya https:// ile başlamalıdır",
+                            k.ad
+                        );
                     }
                     let m = metod.to_ascii_uppercase();
                     if m != "GET" && m != "HEAD" {
@@ -397,7 +419,7 @@ impl Yapilandirma {
             .webhook_env
             .as_deref()
             .unwrap_or(ENV_DISCORD_WEBHOOK);
-        gizli_oku(env_adi, self.bildirim.discord.webhook_url.as_deref())
+        gizli_oku(env_adi, self.bildirim.discord.webhook_url.as_ref())
     }
 
     /// Telegram bot token'ını önce env değişkeninden, yoksa TOML alanından okur.
@@ -408,7 +430,7 @@ impl Yapilandirma {
             .token_env
             .as_deref()
             .unwrap_or(ENV_TELEGRAM_TOKEN);
-        gizli_oku(env_adi, self.bildirim.telegram.bot_token.as_deref())
+        gizli_oku(env_adi, self.bildirim.telegram.bot_token.as_ref())
     }
 
     /// İsteğe bağlı ntfy bearer token'ını env veya TOML'dan okur.
@@ -419,11 +441,11 @@ impl Yapilandirma {
             .token_env
             .as_deref()
             .unwrap_or(ENV_NTFY_TOKEN);
-        gizli_oku(env_adi, self.bildirim.ntfy.token.as_deref())
+        gizli_oku(env_adi, self.bildirim.ntfy.token.as_ref())
     }
 }
 
-fn gizli_oku(env_adi: &str, toml_degeri: Option<&str>) -> Option<SecretString> {
+fn gizli_oku(env_adi: &str, toml_degeri: Option<&SecretString>) -> Option<SecretString> {
     if let Ok(v) = std::env::var(env_adi) {
         let trimmed = v.trim();
         if !trimmed.is_empty() {
@@ -431,7 +453,7 @@ fn gizli_oku(env_adi: &str, toml_degeri: Option<&str>) -> Option<SecretString> {
         }
     }
     toml_degeri
-        .map(str::trim)
+        .map(|s| s.expose_secret().trim())
         .filter(|s| !s.is_empty())
         .map(|s| SecretString::from(s.to_owned()))
 }
@@ -490,5 +512,82 @@ tur = "discord_vanity"
 kod = "test"
 "#;
         assert!(Yapilandirma::metinden_yukle(toml_str).is_err());
+    }
+
+    #[test]
+    fn debug_cikti_sirlari_gizler() {
+        let webhook = "https://discord.com/api/webhooks/123456/COK_GIZLI_WEBHOOK";
+        let tg_token = "987654321:COK_GIZLI_TELEGRAM_TOKEN";
+        let ntfy_token = "tk_COK_GIZLI_NTFY_TOKEN";
+
+        let toml_str = format!(
+            r#"
+[bildirim.discord]
+etkin = true
+webhook_url = "{webhook}"
+
+[bildirim.telegram]
+etkin = true
+bot_token = "{tg_token}"
+chat_id = "12345"
+
+[bildirim.ntfy]
+etkin = true
+sunucu = "https://ntfy.sh"
+konu = "gozcu"
+token = "{ntfy_token}"
+"#
+        );
+
+        let cfg = Yapilandirma::metinden_yukle(&toml_str).unwrap();
+        let debug_cikti = format!("{cfg:?}");
+        assert!(!debug_cikti.contains(webhook));
+        assert!(!debug_cikti.contains(tg_token));
+        assert!(!debug_cikti.contains(ntfy_token));
+        assert!(debug_cikti.contains("REDACTED"));
+
+        assert_eq!(
+            cfg.discord_webhook_sirri().unwrap().expose_secret(),
+            webhook
+        );
+        assert_eq!(
+            cfg.telegram_token_sirri().unwrap().expose_secret(),
+            tg_token
+        );
+        assert_eq!(cfg.ntfy_token_sirri().unwrap().expose_secret(), ntfy_token);
+    }
+
+    #[test]
+    fn aralik_sn_alt_ve_ust_sinir_kontrolu() {
+        let sablon = |aralik: u64| {
+            format!(
+                r#"
+[[kaynaklar]]
+ad = "site"
+tur = "http"
+url = "https://example.com"
+aralik_sn = {aralik}
+"#
+            )
+        };
+
+        assert!(Yapilandirma::metinden_yukle(&sablon(EN_AZ_ARALIK_SN)).is_ok());
+        assert!(Yapilandirma::metinden_yukle(&sablon(EN_FAZLA_ARALIK_SN)).is_ok());
+
+        for hatali in [0, EN_AZ_ARALIK_SN - 1, EN_FAZLA_ARALIK_SN + 1] {
+            let err = Yapilandirma::metinden_yukle(&sablon(hatali)).unwrap_err();
+            let mesaj = err.to_string();
+            assert!(
+                mesaj.contains("aralik_sn") && mesaj.contains("arasında olmalıdır"),
+                "beklenmeyen hata mesajı: {mesaj}"
+            );
+        }
+
+        let varsayilan_hatali = r#"
+[zamanlayici]
+varsayilan_aralik_sn = 604801
+"#;
+        let err = Yapilandirma::metinden_yukle(varsayilan_hatali).unwrap_err();
+        assert!(err.to_string().contains("varsayilan_aralik_sn"));
     }
 }
