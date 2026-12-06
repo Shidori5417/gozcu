@@ -1,0 +1,10 @@
+# Read by github.com/Shidori5417 (profile README) and the portfolio site.
+# Edit when the project's state changes; no need to touch it otherwise.
+# status: active | prototype | released | maintenance | paused | archived
+status: active
+focus:
+  en: "New: one daemon that watches domains, Minecraft servers, HTTP endpoints and Discord vanity URLs and alerts via Discord/Telegram/ntfy."
+  tr: "Yeni: alan adı, Minecraft sunucusu, HTTP ve Discord vanity kaynaklarını izleyip Discord/Telegram/ntfy ile bildiren tek daemon."
+note:
+  en: "TikTok and SSH sources are skeletons only."
+  tr: "TikTok ve SSH kaynakları yalnızca iskelet."
