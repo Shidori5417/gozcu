@@ -137,7 +137,10 @@ impl HttpIstemci for ReqwestHttpIstemci {
             HttpMetod::Post => reqwest::Method::POST,
             HttpMetod::Head => reqwest::Method::HEAD,
         };
-        let mut req = self.client.request(metod, &istek.url).timeout(istek.zaman_asimi);
+        let mut req = self
+            .client
+            .request(metod, &istek.url)
+            .timeout(istek.zaman_asimi);
         for (ad, deger) in istek.basliklar {
             req = req.header(ad, deger);
         }

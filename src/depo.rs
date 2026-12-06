@@ -386,8 +386,7 @@ mod tests {
         db.durum_kaydet("vanity", "discord_vanity", &d1, t0, t1, Some(&olay_eski))
             .unwrap();
 
-        let olay_yeni =
-            Olay::durum_degisti("vanity", "discord_vanity", Some(d1), d2.clone(), t1);
+        let olay_yeni = Olay::durum_degisti("vanity", "discord_vanity", Some(d1), d2.clone(), t1);
         db.durum_kaydet("vanity", "discord_vanity", &d2, t1, t2, Some(&olay_yeni))
             .unwrap();
 
@@ -421,11 +420,25 @@ mod tests {
         db.durum_kaydet("site", "http", &d, now, now, None).unwrap();
 
         let sayac = db
-            .hata_kaydet("site", "http", "timeout", now, now + Duration::seconds(30), false)
+            .hata_kaydet(
+                "site",
+                "http",
+                "timeout",
+                now,
+                now + Duration::seconds(30),
+                false,
+            )
             .unwrap();
         assert_eq!(sayac, 1);
         let sayac2 = db
-            .hata_kaydet("site", "http", "timeout", now, now + Duration::seconds(60), true)
+            .hata_kaydet(
+                "site",
+                "http",
+                "timeout",
+                now,
+                now + Duration::seconds(60),
+                true,
+            )
             .unwrap();
         assert_eq!(sayac2, 2);
 

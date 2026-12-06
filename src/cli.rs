@@ -24,7 +24,12 @@ use crate::zamanlayici::{self, Motor};
 )]
 pub struct Cli {
     /// Yapılandırma dosyası yolu
-    #[arg(short = 'c', long = "config", global = true, default_value = "gozcu.toml")]
+    #[arg(
+        short = 'c',
+        long = "config",
+        global = true,
+        default_value = "gozcu.toml"
+    )]
     pub config: PathBuf,
 
     #[command(subcommand)]
@@ -155,10 +160,7 @@ fn komut_durum(yol: &Path, gecmis_kaynak: Option<&str>, limit: usize, json: bool
             println!("{}", serde_json::to_string_pretty(&liste)?);
             return Ok(());
         }
-        println!(
-            "{:<22} {:<16} {:<16} ÖZET",
-            "ZAMAN (UTC)", "ÖNCEKİ", "YENİ"
-        );
+        println!("{:<22} {:<16} {:<16} ÖZET", "ZAMAN (UTC)", "ÖNCEKİ", "YENİ");
         for g in kayitlar {
             println!(
                 "{:<22} {:<16} {:<16} {}",
@@ -207,7 +209,10 @@ struct TabloSatiri {
     hata_sayaci: u32,
 }
 
-fn durum_satirlari_birlestir(cfg: &Yapilandirma, kayitlilar: Vec<KayitliDurum>) -> Vec<TabloSatiri> {
+fn durum_satirlari_birlestir(
+    cfg: &Yapilandirma,
+    kayitlilar: Vec<KayitliDurum>,
+) -> Vec<TabloSatiri> {
     let mut harita: std::collections::HashMap<String, KayitliDurum> = kayitlilar
         .into_iter()
         .map(|k| (k.kaynak_adi.clone(), k))

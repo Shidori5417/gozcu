@@ -59,7 +59,10 @@ impl Kaynak for SshKaynak {
             ),
             DurumSinifi::Bilinmiyor,
         )
-        .detay_ekle("hedef", format!("{}@{}:{}", self.kullanici, self.host, self.port))
+        .detay_ekle(
+            "hedef",
+            format!("{}@{}:{}", self.kullanici, self.host, self.port),
+        )
         .detay_ekle("servisler", self.servisler.join(", ")))
     }
 }

@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::{Value, json};
 
-use crate::ag::{HttpIstemci, HttpIstek};
+use crate::ag::{HttpIstek, HttpIstemci};
 use crate::cekirdek::DurumSinifi;
 
 use super::{BildirimHatasi, BildirimKanali, BildirimMesaji, istek_gonder_tekrarli};
@@ -73,11 +73,19 @@ impl TelegramBildirim {
             DurumSinifi::Kritik => "\u{1F534}",
             DurumSinifi::Bilinmiyor => "\u{26AA}",
         };
-        let mut metin = format!("{simge} <b>{}</b>\n\n{}", html_kacis(&mesaj.baslik), html_kacis(&mesaj.govde));
+        let mut metin = format!(
+            "{simge} <b>{}</b>\n\n{}",
+            html_kacis(&mesaj.baslik),
+            html_kacis(&mesaj.govde)
+        );
         if !mesaj.olay.yeni_durum.detaylar.is_empty() {
             metin.push('\n');
             for (k, v) in &mesaj.olay.yeni_durum.detaylar {
-                metin.push_str(&format!("\n• <b>{}</b>: <code>{}</code>", html_kacis(k), html_kacis(v)));
+                metin.push_str(&format!(
+                    "\n• <b>{}</b>: <code>{}</code>",
+                    html_kacis(k),
+                    html_kacis(v)
+                ));
             }
         }
         json!({
@@ -102,7 +110,11 @@ impl BildirimKanali for TelegramBildirim {
                 mesaj: e.to_string(),
             }
         })?;
-        let url = format!("{}/bot{}/sendMessage", self.taban_url, self.token.expose_secret());
+        let url = format!(
+            "{}/bot{}/sendMessage",
+            self.taban_url,
+            self.token.expose_secret()
+        );
         let zaman_asimi = self.zaman_asimi;
         istek_gonder_tekrarli(&*self.http, KANAL_ADI, || {
             HttpIstek::post_json(&url, bytes.clone(), zaman_asimi)

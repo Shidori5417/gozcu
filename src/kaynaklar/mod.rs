@@ -80,15 +80,9 @@ pub fn kaynak_olustur(
             zaman_asimi,
             http,
         )?),
-        KaynakTuruYapilandirma::DiscordVanity { kod, api_taban_url } => {
-            Arc::new(DiscordVanityKaynak::yeni(
-                ad,
-                kod.clone(),
-                api_taban_url.clone(),
-                zaman_asimi,
-                http,
-            ))
-        }
+        KaynakTuruYapilandirma::DiscordVanity { kod, api_taban_url } => Arc::new(
+            DiscordVanityKaynak::yeni(ad, kod.clone(), api_taban_url.clone(), zaman_asimi, http),
+        ),
         KaynakTuruYapilandirma::Tiktok { kullanici } => {
             Arc::new(TiktokKaynak::yeni(ad, kullanici.clone()))
         }
@@ -120,10 +114,8 @@ pub fn tum_kaynaklari_hazirla(
         if !k.etkin {
             continue;
         }
-        let aralik = Duration::from_secs(
-            k.aralik_sn
-                .unwrap_or(cfg.zamanlayici.varsayilan_aralik_sn),
-        );
+        let aralik =
+            Duration::from_secs(k.aralik_sn.unwrap_or(cfg.zamanlayici.varsayilan_aralik_sn));
         let kaynak = kaynak_olustur(cfg, k, Arc::clone(&http), Arc::clone(&slp))?;
         liste.push(KayitliKaynak {
             kaynak,

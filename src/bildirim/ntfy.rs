@@ -7,7 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
 
-use crate::ag::{HttpIstemci, HttpIstek};
+use crate::ag::{HttpIstek, HttpIstemci};
 use crate::cekirdek::DurumSinifi;
 
 use super::{BildirimHatasi, BildirimKanali, BildirimMesaji, istek_gonder_tekrarli};

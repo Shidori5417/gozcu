@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use regex::Regex;
 use sha2::{Digest, Sha256};
 
-use crate::ag::{HttpIstemci, HttpIstek, HttpMetod};
+use crate::ag::{HttpIstek, HttpIstemci, HttpMetod};
 use crate::cekirdek::{Durum, DurumSinifi, Kaynak, KaynakHatasi};
 
 /// Bir HTTP ucunun durum kodunu, içerik özetini (SHA-256) ve/veya regex eşleşmesini izler.

@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use tokio::sync::Mutex;
 
-use crate::ag::{HttpIstemci, HttpIstek};
+use crate::ag::{HttpIstek, HttpIstemci};
 use crate::cekirdek::{Durum, DurumSinifi, Kaynak, KaynakHatasi};
 
 pub const VARSAYILAN_BOOTSTRAP_URL: &str = "https://data.iana.org/rdap/dns.json";
@@ -114,13 +114,11 @@ impl DomainKaynak {
             ascii_domain: ascii,
             gorunen_domain: temiz,
             bitis_uyari_gun,
-            rdap_sunucusu: rdap_sunucusu.map(|u| {
-                if u.ends_with('/') {
-                    u
-                } else {
-                    format!("{u}/")
-                }
-            }),
+            rdap_sunucusu: rdap_sunucusu.map(
+                |u| {
+                    if u.ends_with('/') { u } else { format!("{u}/") }
+                },
+            ),
             bootstrap_url: bootstrap_url.unwrap_or_else(|| VARSAYILAN_BOOTSTRAP_URL.to_owned()),
             onbellek_yolu,
             zaman_asimi,
@@ -179,7 +177,11 @@ impl DomainKaynak {
         }
         let metin = yanit.metin();
         let harita = BootstrapHaritasi::coz(&metin)?;
-        if let Some(ebeveyn) = self.onbellek_yolu.parent().filter(|p| !p.as_os_str().is_empty()) {
+        if let Some(ebeveyn) = self
+            .onbellek_yolu
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+        {
             let _ = std::fs::create_dir_all(ebeveyn);
         }
         let _ = std::fs::write(&self.onbellek_yolu, &metin);
@@ -248,7 +250,11 @@ fn durumu_hesapla(
     let has = |aranan: &str| durumlar.iter().any(|s| s == aranan);
 
     let (kod, etiket, sinif) = if has("pending delete") {
-        ("pending_delete", "PendingDelete (düşmek üzere)", DurumSinifi::Kritik)
+        (
+            "pending_delete",
+            "PendingDelete (düşmek üzere)",
+            DurumSinifi::Kritik,
+        )
     } else if has("redemption period") {
         ("redemption", "Redemption dönemi", DurumSinifi::Uyari)
     } else if has("client hold") || has("server hold") {
@@ -266,8 +272,7 @@ fn durumu_hesapla(
         ("aktif", "Kayıtlı (Aktif)", DurumSinifi::Saglikli)
     };
 
-    let mut d = Durum::yeni(kod, format!("{domain}: {etiket}"), sinif)
-        .detay_ekle("domain", domain);
+    let mut d = Durum::yeni(kod, format!("{domain}: {etiket}"), sinif).detay_ekle("domain", domain);
     if let Some(ref reg) = kayit.registrar {
         d = d.detay_ekle("registrar", reg);
     }
@@ -300,7 +305,10 @@ pub fn rdap_coz(beklenen_domain: &str, json: &str) -> Result<RdapKayit, KaynakHa
         .map(|s| s.trim().trim_end_matches('.').to_ascii_lowercase())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| KaynakHatasi::kalici("RDAP yanıtında ldhName yok"))?;
-    let beklenen = beklenen_domain.trim().trim_end_matches('.').to_ascii_lowercase();
+    let beklenen = beklenen_domain
+        .trim()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
     if ldh != beklenen {
         return Err(KaynakHatasi::kalici(format!(
             "RDAP yanıtı başka domain için: {ldh}"
@@ -429,7 +437,10 @@ mod tests {
         let d1 = k1.kontrol().await.unwrap();
         assert_eq!(d1.kod, "aktif");
         assert_eq!(d1.sinif, DurumSinifi::Saglikli);
-        assert_eq!(d1.detaylar.get("registrar").map(String::as_str), Some("TestRegistrar"));
+        assert_eq!(
+            d1.detaylar.get("registrar").map(String::as_str),
+            Some("TestRegistrar")
+        );
 
         let k2 = DomainKaynak::yeni(
             "bosta".into(),

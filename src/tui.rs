@@ -166,7 +166,11 @@ fn ciz(frame: &mut Frame<'_>, veri: &TuiVeri) {
                 .bg(Color::Cyan)
                 .add_modifier(Modifier::BOLD),
         ),
-        Span::raw(format!("  İzlenen kaynak: {}  |  Son geçiş: {}", veri.durumlar.len(), veri.gecmis.len())),
+        Span::raw(format!(
+            "  İzlenen kaynak: {}  |  Son geçiş: {}",
+            veri.durumlar.len(),
+            veri.gecmis.len()
+        )),
     ]))
     .block(Block::default().borders(Borders::ALL).title("Durum Özeti"));
     frame.render_widget(baslik, dikey[0]);
@@ -235,7 +239,9 @@ fn ciz(frame: &mut Frame<'_>, veri: &TuiVeri) {
         }
         lines
     } else {
-        vec![Line::from("Henüz kayıt yok; [R] ile ilk kontrolü çalıştırın.")]
+        vec![Line::from(
+            "Henüz kayıt yok; [R] ile ilk kontrolü çalıştırın.",
+        )]
     };
     let detay = Paragraph::new(detay_satirlari)
         .wrap(Wrap { trim: true })
@@ -255,8 +261,11 @@ fn ciz(frame: &mut Frame<'_>, veri: &TuiVeri) {
             ))
         })
         .collect();
-    let gecmis = Paragraph::new(gecmis_satirlari)
-        .block(Block::default().borders(Borders::ALL).title("Son Durum Geçişleri"));
+    let gecmis = Paragraph::new(gecmis_satirlari).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title("Son Durum Geçişleri"),
+    );
     frame.render_widget(gecmis, dikey[2]);
 
     let alt = Paragraph::new(veri.bilgi_mesaji.as_str()).style(Style::default().fg(Color::Cyan));

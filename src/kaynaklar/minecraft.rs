@@ -143,18 +143,16 @@ impl Kaynak for MinecraftKaynak {
                     "Çevrimiçi ({}/{}, {})",
                     bilgi.cevrimici_oyuncu, bilgi.azami_oyuncu, bilgi.surum
                 );
-                Ok(
-                    Durum::yeni("cevrimici", etiket, DurumSinifi::Saglikli)
-                        .parmak_izi_ile(parmak_izi)
-                        .detay_ekle("adres", format!("{}:{}", self.adres, self.port))
-                        .detay_ekle("surum", &bilgi.surum)
-                        .detay_ekle(
-                            "oyuncular",
-                            format!("{}/{}", bilgi.cevrimici_oyuncu, bilgi.azami_oyuncu),
-                        )
-                        .detay_ekle("gecikme_ms", bilgi.gecikme_ms.to_string())
-                        .detay_ekle("motd", &bilgi.motd),
-                )
+                Ok(Durum::yeni("cevrimici", etiket, DurumSinifi::Saglikli)
+                    .parmak_izi_ile(parmak_izi)
+                    .detay_ekle("adres", format!("{}:{}", self.adres, self.port))
+                    .detay_ekle("surum", &bilgi.surum)
+                    .detay_ekle(
+                        "oyuncular",
+                        format!("{}/{}", bilgi.cevrimici_oyuncu, bilgi.azami_oyuncu),
+                    )
+                    .detay_ekle("gecikme_ms", bilgi.gecikme_ms.to_string())
+                    .detay_ekle("motd", &bilgi.motd))
             }
             None => Ok(Durum::yeni(
                 "cevrimdisi",
@@ -195,7 +193,11 @@ async fn srv_coz(adres: &str, zaman_asimi: Duration) -> Option<(String, u16)> {
             RData::SRV(srv) => Some(srv),
             _ => None,
         })
-        .min_by(|a, b| a.priority.cmp(&b.priority).then_with(|| b.weight.cmp(&a.weight)))
+        .min_by(|a, b| {
+            a.priority
+                .cmp(&b.priority)
+                .then_with(|| b.weight.cmp(&a.weight))
+        })
         .and_then(|srv| {
             let hedef = srv.target.to_ascii().trim_end_matches('.').to_owned();
             if hedef.is_empty() || srv.port == 0 {
@@ -488,7 +490,10 @@ mod tests {
         let d1 = kaynak.kontrol().await.unwrap();
         assert_eq!(d1.kod, "cevrimici");
         assert_eq!(d1.sinif, DurumSinifi::Saglikli);
-        assert_eq!(d1.detaylar.get("oyuncular").map(String::as_str), Some("7/40"));
+        assert_eq!(
+            d1.detaylar.get("oyuncular").map(String::as_str),
+            Some("7/40")
+        );
         assert_eq!(
             d1.detaylar.get("motd").map(String::as_str),
             Some("Gözcü Test Sunucusu")

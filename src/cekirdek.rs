@@ -58,9 +58,7 @@ pub struct Durum {
 
 impl PartialEq for Durum {
     fn eq(&self, other: &Self) -> bool {
-        self.kod == other.kod
-            && self.sinif == other.sinif
-            && self.parmak_izi == other.parmak_izi
+        self.kod == other.kod && self.sinif == other.sinif && self.parmak_izi == other.parmak_izi
     }
 }
 
@@ -199,9 +197,13 @@ mod tests {
         let a = Durum::yeni("cevrimici", "Çevrimiçi", DurumSinifi::Saglikli)
             .parmak_izi_ile("1.21.4")
             .detay_ekle("gecikme_ms", "12");
-        let b = Durum::yeni("cevrimici", "Çevrimiçi (farklı etiket)", DurumSinifi::Saglikli)
-            .parmak_izi_ile("1.21.4")
-            .detay_ekle("gecikme_ms", "45");
+        let b = Durum::yeni(
+            "cevrimici",
+            "Çevrimiçi (farklı etiket)",
+            DurumSinifi::Saglikli,
+        )
+        .parmak_izi_ile("1.21.4")
+        .detay_ekle("gecikme_ms", "45");
         assert_eq!(a, b);
     }
 

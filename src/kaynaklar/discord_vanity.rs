@@ -6,7 +6,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde::Deserialize;
 
-use crate::ag::{HttpIstemci, HttpIstek};
+use crate::ag::{HttpIstek, HttpIstemci};
 use crate::cekirdek::{Durum, DurumSinifi, Kaynak, KaynakHatasi};
 
 pub const VARSAYILAN_DISCORD_API: &str = "https://discord.com";
@@ -169,9 +169,7 @@ mod tests {
             .await;
         Mock::given(method("GET"))
             .and(path("/api/v10/invites/oyun"))
-            .respond_with(
-                ResponseTemplate::new(429).set_body_json(json!({"retry_after": 2.5})),
-            )
+            .respond_with(ResponseTemplate::new(429).set_body_json(json!({"retry_after": 2.5})))
             .mount(&server)
             .await;
 

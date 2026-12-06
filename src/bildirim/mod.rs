@@ -13,7 +13,7 @@ use serde::Deserialize;
 use thiserror::Error;
 use tracing::warn;
 
-use crate::ag::{HttpIstemci, HttpIstek, HttpYanit};
+use crate::ag::{HttpIstek, HttpIstemci, HttpYanit};
 use crate::cekirdek::{DurumSinifi, Olay};
 use crate::yapilandirma::Yapilandirma;
 
@@ -53,7 +53,10 @@ pub struct BildirimMesaji {
 impl BildirimMesaji {
     /// Bir [`Olay`] ve şablondan bildirim mesajı oluşturur.
     pub fn olaydan(olay: &Olay, sablon: &str) -> Self {
-        let baslik = format!("[{}] {}: {}", olay.kaynak_turu, olay.kaynak_adi, olay.yeni_durum.etiket);
+        let baslik = format!(
+            "[{}] {}: {}",
+            olay.kaynak_turu, olay.kaynak_adi, olay.yeni_durum.etiket
+        );
         let govde = sablon_uygula(sablon, olay);
         Self {
             olay: olay.clone(),
@@ -94,10 +97,12 @@ impl BildirimDagitici {
         let mut kanallar: Vec<(String, Box<dyn BildirimKanali>)> = Vec::new();
 
         if cfg.bildirim.discord.etkin {
-            let webhook = cfg.discord_webhook_sirri().ok_or(BildirimHatasi::Yapilandirma {
-                kanal: "discord",
-                mesaj: "webhook URL tanımlı değil".to_owned(),
-            })?;
+            let webhook = cfg
+                .discord_webhook_sirri()
+                .ok_or(BildirimHatasi::Yapilandirma {
+                    kanal: "discord",
+                    mesaj: "webhook URL tanımlı değil".to_owned(),
+                })?;
             let sablon = cfg
                 .bildirim
                 .discord
@@ -114,10 +119,12 @@ impl BildirimDagitici {
         }
 
         if cfg.bildirim.telegram.etkin {
-            let token = cfg.telegram_token_sirri().ok_or(BildirimHatasi::Yapilandirma {
-                kanal: "telegram",
-                mesaj: "bot token tanımlı değil".to_owned(),
-            })?;
+            let token = cfg
+                .telegram_token_sirri()
+                .ok_or(BildirimHatasi::Yapilandirma {
+                    kanal: "telegram",
+                    mesaj: "bot token tanımlı değil".to_owned(),
+                })?;
             let base = cfg
                 .bildirim
                 .telegram

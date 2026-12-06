@@ -128,14 +128,15 @@ api_taban_url = "{hedef}"
     // İlk kontroller: ilk_tespitte_bildir = false olduğundan bildirim göndermez
     motor.tek_kontrol("servis-http", t0).await.unwrap();
     motor.tek_kontrol("vanity-deneme", t0).await.unwrap();
-    assert_eq!(
-        bildirim_server.received_requests().await.unwrap().len(),
-        0
-    );
+    assert_eq!(bildirim_server.received_requests().await.unwrap().len(), 0);
 
     // İkinci kontroller: ikisi de durum değiştirir -> 2 olay * 3 kanal = 6 bildirim isteği
     let o1 = motor.tek_kontrol("servis-http", t0).await.unwrap().unwrap();
-    let o2 = motor.tek_kontrol("vanity-deneme", t0).await.unwrap().unwrap();
+    let o2 = motor
+        .tek_kontrol("vanity-deneme", t0)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(o1.yeni_durum.kod, "durum_503");
     assert_eq!(o2.yeni_durum.kod, "bosta");
 

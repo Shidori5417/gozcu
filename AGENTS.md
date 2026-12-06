@@ -21,8 +21,9 @@ Bu dosya, `gozcu` deposunda çalışacak AI kodlama ajanları ve geliştiriciler
 2. **Testler internete çıkmaz**: Birim ve entegrasyon testleri `wiremock::MockServer`, yerel `tokio::net::TcpListener` (`127.0.0.1:0`) ve `tempfile::tempdir()` kullanır.
 3. **Durum eşitliği**: `Durum::PartialEq` yalnızca `kod`, `sinif` ve `parmak_izi` alanlarını karşılaştırır. Gecikme (`gecikme_ms`) gibi sürekli oynayan değerleri `parmak_izi` yerine `detaylar` haritasına koyun.
 4. **Hata semantiği**: Geçici hatalar (`KaynakHatasi::Gecici`) kayıtlı durumu değiştirmez; yalnızca `hata_sayaci`nı artırır ve backoff uygular.
-5. **Doğrulama**: Her değişiklikten sonra aşağıdaki üç komut temiz geçmelidir:
+5. **Doğrulama**: Her değişiklikten sonra aşağıdaki dört komut temiz geçmelidir:
    ```bash
+   cargo fmt --check
    cargo build
    cargo test
    cargo clippy --all-targets -- -D warnings

@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::{Value, json};
 
-use crate::ag::{HttpIstemci, HttpIstek};
+use crate::ag::{HttpIstek, HttpIstemci};
 use crate::cekirdek::DurumSinifi;
 
 use super::{BildirimHatasi, BildirimKanali, BildirimMesaji, istek_gonder_tekrarli};
