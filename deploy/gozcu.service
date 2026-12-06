@@ -1,0 +1,50 @@
+[Unit]
+Description=Gözcü - Periyodik kaynak izleme ve bildirim daemon'u
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/gozcu -c /etc/gozcu/gozcu.toml calistir
+
+# Statik sistem kullanıcısı: CLI (durum / izle) aynı veritabanını WAL modunda okuyabilsin diye.
+User=gozcu
+Group=gozcu
+
+StateDirectory=gozcu
+StateDirectoryMode=0750
+ConfigurationDirectory=gozcu
+WorkingDirectory=/var/lib/gozcu
+EnvironmentFile=-/etc/gozcu/gozcu.env
+
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# Sandbox sertleştirmesi
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

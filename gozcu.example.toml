@@ -1,0 +1,102 @@
+# Gözcü örnek yapılandırma dosyası
+# Gizli değerler (webhook, bot token, ntfy token) ortam değişkenleriyle verilmelidir;
+# bkz. deploy/gozcu.env.example.
+
+[genel]
+log_seviyesi = "info"               # trace | debug | info | warn | error
+istek_zaman_asimi_ms = 8000
+es_zamanlilik = 8
+rdap_onbellek_yolu = "data/rdap-dns.json"
+
+[zamanlayici]
+varsayilan_aralik_sn = 60           # kaynak aralik_sn belirtmezse kullanılır
+jitter_yuzde = 10                   # ±%10 rastgele zaman kaydırması
+backoff_taban_sn = 15               # ilk hata sonrası bekleme
+backoff_azami_sn = 600              # üstel backoff tavanı
+ardisik_hata_uyarisi = 3            # art arda N hatada uyarı olayı üret (0 = kapalı)
+tarama_adimi_sn = 5                 # zamanlayıcının vade tarama sıklığı
+
+[veritabani]
+yol = "data/gozcu.db"
+saklama_gun = 30                    # 30 günden eski durum_gecmisi satırları silinir (0 = sınırsız)
+azami_kayit = 50000                 # tutulacak en fazla geçmiş satırı (0 = sınırsız)
+
+[bildirim]
+# Desteklenen yer tutucular:
+#   {kaynak}, {tur}, {onceki}, {yeni}, {onceki_kod}, {yeni_kod},
+#   {sinif}, {ozet}, {zaman}, {detay.<anahtar>}
+sablon = "[{tur}] {kaynak}: {onceki} -> {yeni}\n{ozet}\nZaman: {zaman}"
+ilk_tespitte_bildir = false         # true ise ilk kontrolde de bildirim gönderilir
+
+[bildirim.discord]
+etkin = false
+# Gizli URL için ortam değişkeni önerilir: GOZCU_DISCORD_WEBHOOK
+webhook_env = "GOZCU_DISCORD_WEBHOOK"
+mention = ""                        # örn: "<@123456789012345678>"
+
+[bildirim.telegram]
+etkin = false
+# Gizli token için ortam değişkeni önerilir: GOZCU_TELEGRAM_TOKEN
+token_env = "GOZCU_TELEGRAM_TOKEN"
+chat_id = "123456789"
+
+[bildirim.ntfy]
+etkin = false
+sunucu = "https://ntfy.sh"
+konu = "gozcu-uyarilari"
+# İsteğe bağlı token için ortam değişkeni: GOZCU_NTFY_TOKEN
+token_env = "GOZCU_NTFY_TOKEN"
+
+# ------------------------------------------------------------------
+# İzlenen Kaynaklar
+# ------------------------------------------------------------------
+
+[[kaynaklar]]
+ad = "ornek-domain"
+tur = "domain"
+domain = "example.com"
+aralik_sn = 3600
+onay_sayisi = 2                     # "boşta" veya durum değişimi için 2 ardışık doğrulama
+bitis_uyari_gun = 30                # bitişe <= 30 gün kala "bitis_yakin" durumuna geçer
+
+[[kaynaklar]]
+ad = "survival-mc"
+tur = "minecraft"
+adres = "play.example.net"
+port = 25565
+srv_cozumle = true                  # _minecraft._tcp.<adres> SRV kaydını çözer
+oyuncu_degisimi_bildir = false      # true yapılırsa oyuncu sayısı değişimi de olay üretir
+aralik_sn = 60
+
+[[kaynaklar]]
+ad = "api-saglik"
+tur = "http"
+url = "https://example.com/health"
+metod = "GET"
+beklenen_durumlar = [200]
+icerik_izle = true                  # gövde SHA-256 parmak izi değişince olay üretir
+# icerik_deseni = "\"status\":\"ok\""
+aralik_sn = 30
+
+[[kaynaklar]]
+ad = "vanity-sunucu"
+tur = "discord_vanity"
+kod = "ornekkod"
+aralik_sn = 45
+onay_sayisi = 2
+
+# İskelet (TODO) kaynaklar — etkinleştirildiğinde bilgilendirici iskelet durumu döner:
+[[kaynaklar]]
+ad = "tiktok-yayinci"
+tur = "tiktok"
+kullanici = "ornek_yayinci"
+etkin = false
+
+[[kaynaklar]]
+ad = "vds-ana"
+tur = "ssh"
+host = "203.0.113.10"
+port = 22
+kullanici = "root"
+servisler = ["nginx", "postgresql"]
+etkin = false
