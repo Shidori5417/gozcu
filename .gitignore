@@ -1,0 +1,10 @@
+/target/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.log
+gozcu.toml
+.env
+*.env
+!deploy/*.env.example
