@@ -125,17 +125,37 @@ impl Motor {
             .ok_or_else(|| anyhow!("kaynak bulunamadı: {ad}"))?;
 
         let sonuc = kayit.kaynak.kontrol().await;
-        match sonuc {
-            Ok(yeni_durum) => self.basari_isle(kayit, yeni_durum, simdi).await,
+        let sonuc = match sonuc {
+            Ok(yeni_durum) => self.basari_isle(kayit, yeni_durum, simdi),
             Err(hata) => {
                 self.hata_isle(kayit, &hata.to_string(), hata.retry_after(), simdi)
                     .await?;
                 Ok(None)
             }
+        }?;
+        for kanal in self.dagitici.etkin_kanallar() {
+            // Bound work per check so a recovering channel cannot starve polling.
+            for _ in 0..16 {
+                let satir = self
+                    .depo
+                    .lock()
+                    .map_err(|_| anyhow!("veritabanı kilidi bozuldu"))?
+                    .siradaki_bildirim(ad, kanal)?;
+                let Some((id, olay)) = satir else { break };
+                if let Err(err) = self.dagitici.kanala_gonder(kanal, &olay).await {
+                    warn!(kanal, hata = %err, "bildirim sonraki kontrole ertelendi");
+                    break;
+                }
+                self.depo
+                    .lock()
+                    .map_err(|_| anyhow!("veritabanı kilidi bozuldu"))?
+                    .bildirimi_tamamla(id)?;
+            }
         }
+        Ok(sonuc)
     }
 
-    async fn basari_isle(
+    fn basari_isle(
         &self,
         kayit: &KayitliKaynak,
         yeni_durum: Durum,
@@ -218,19 +238,24 @@ impl Motor {
         }
 
         let olay = Olay::durum_degisti(ad, tur, eski_durum.clone(), yeni_durum.clone(), simdi);
-        {
-            let depo = self
-                .depo
-                .lock()
-                .map_err(|_| anyhow!("veritabanı kilidi bozuldu"))?;
-            depo.durum_kaydet(ad, tur, &yeni_durum, simdi, sonraki_kontrol, Some(&olay))?;
-        }
-
         let bildir_mi = eski_durum.is_some() || self.yapilandirma.bildirim.ilk_tespitte_bildir;
+        let kanallar = if bildir_mi {
+            self.dagitici.etkin_kanallar()
+        } else {
+            Vec::new()
+        };
+        self.depo
+            .lock()
+            .map_err(|_| anyhow!("veritabanı kilidi bozuldu"))?
+            .durum_ve_bildirim_kaydet(
+                ad,
+                tur,
+                &yeni_durum,
+                simdi,
+                sonraki_kontrol,
+                Some((&olay, &kanallar)),
+            )?;
         info!(kaynak = ad, ozet = %olay.ozet, bildir = bildir_mi, "durum değişti");
-        if bildir_mi {
-            let _ = self.dagitici.olay_gonder(&olay).await;
-        }
         Ok(Some(olay))
     }
 
@@ -505,6 +530,7 @@ mod tests {
 
     struct SahteBildirim {
         gonderilenler: Arc<Mutex<Vec<String>>>,
+        gecis_basarisiz: std::sync::atomic::AtomicBool,
     }
 
     #[async_trait]
@@ -516,6 +542,16 @@ mod tests {
             &self,
             mesaj: &crate::bildirim::BildirimMesaji,
         ) -> Result<(), crate::bildirim::BildirimHatasi> {
+            if mesaj.govde.contains("BOŞTA")
+                && self
+                    .gecis_basarisiz
+                    .swap(false, std::sync::atomic::Ordering::Relaxed)
+            {
+                return Err(crate::bildirim::BildirimHatasi::Tasima {
+                    kanal: "sahte",
+                    mesaj: "geçici test hatası".into(),
+                });
+            }
             self.gonderilenler.lock().unwrap().push(mesaj.govde.clone());
             Ok(())
         }
@@ -613,6 +649,7 @@ mod tests {
                 None,
                 Box::new(SahteBildirim {
                     gonderilenler: gonderilenler.clone(),
+                    gecis_basarisiz: std::sync::atomic::AtomicBool::new(true),
                 }),
             )],
         );
@@ -630,6 +667,8 @@ mod tests {
                 Err(KaynakHatasi::gecici("timeout 2")),
                 Ok(d_fail.clone()),
                 Ok(d_fail.clone()),
+                Ok(d_fail.clone()),
+                Ok(d_fail),
             ]),
         });
 
@@ -672,8 +711,16 @@ mod tests {
         assert!(motor.tek_kontrol("hedef", t0).await.unwrap().is_none());
         assert_eq!(gonderilenler.lock().unwrap().len(), 1);
 
-        // 5. İkinci "BOŞTA" gözlemi -> kesinleşti, bildirim gitti, hata_sayaci sıfırlandı
+        // 5. Geçiş kesinleşir, kanalın ilk gönderimi başarısız olur.
         assert!(motor.tek_kontrol("hedef", t0).await.unwrap().is_some());
+        assert_eq!(gonderilenler.lock().unwrap().len(), 1);
+
+        // 6. Durum değişmese de kuyruktaki bildirim yeniden gider.
+        assert!(motor.tek_kontrol("hedef", t0).await.unwrap().is_none());
+        assert_eq!(gonderilenler.lock().unwrap().len(), 2);
+
+        // 7. Başarılı gönderimden sonra aynı bildirim tekrarlanmaz.
+        assert!(motor.tek_kontrol("hedef", t0).await.unwrap().is_none());
         let mesajlar = gonderilenler.lock().unwrap().clone();
         assert_eq!(mesajlar.len(), 2);
         assert_eq!(mesajlar[1], "hedef: Çalışıyor -> BOŞTA");

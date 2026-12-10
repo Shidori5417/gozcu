@@ -15,7 +15,8 @@ use crate::cekirdek::{Durum, DurumSinifi, Olay};
 
 const MESGUL_ZAMAN_ASIMI: StdDuration = StdDuration::from_secs(5);
 
-const MIGRASYONLAR: &[&str] = &[r#"
+const MIGRASYONLAR: &[&str] = &[
+    r#"
 CREATE TABLE kaynak_durumlari (
     kaynak_adi          TEXT PRIMARY KEY,
     tur                 TEXT NOT NULL,
@@ -46,7 +47,17 @@ CREATE TABLE durum_gecmisi (
 
 CREATE INDEX idx_gecmis_kaynak_zaman ON durum_gecmisi(kaynak_adi, id DESC);
 CREATE INDEX idx_gecmis_zaman ON durum_gecmisi(zaman);
-"#];
+"#,
+    r#"
+CREATE TABLE bildirim_kuyrugu (
+    id INTEGER PRIMARY KEY,
+    kaynak TEXT NOT NULL,
+    kanal TEXT NOT NULL,
+    olay_json TEXT NOT NULL
+);
+CREATE INDEX idx_bildirim_kaynak ON bildirim_kuyrugu(kaynak, kanal, id);
+"#,
+];
 
 /// Veritabanından okunan bir kaynağın güncel kayıtlı durumu.
 #[derive(Debug, Clone)]
@@ -158,6 +169,26 @@ impl Depo {
             .map_err(Into::into)
     }
 
+    pub(crate) fn siradaki_bildirim(
+        &self,
+        kaynak: &str,
+        kanal: &str,
+    ) -> Result<Option<(i64, Olay)>> {
+        let satir: Option<(i64, String)> = self.conn.query_row(
+            "SELECT id, olay_json FROM bildirim_kuyrugu WHERE kaynak=?1 AND kanal=?2 ORDER BY id LIMIT 1",
+            params![kaynak, kanal], |r| Ok((r.get(0)?, r.get(1)?))
+        ).optional()?;
+        satir
+            .map(|(id, json)| Ok((id, serde_json::from_str(&json)?)))
+            .transpose()
+    }
+
+    pub(crate) fn bildirimi_tamamla(&self, id: i64) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM bildirim_kuyrugu WHERE id=?1", [id])?;
+        Ok(())
+    }
+
     /// Başarılı kontrol sonucunu kaydeder; geçmişe geçiş yazılmışsa `Olay` bilgisini de saklar.
     pub fn durum_kaydet(
         &self,
@@ -167,6 +198,25 @@ impl Depo {
         simdi: DateTime<Utc>,
         sonraki_kontrol: DateTime<Utc>,
         olay: Option<&Olay>,
+    ) -> Result<()> {
+        self.durum_ve_bildirim_kaydet(
+            kaynak_adi,
+            tur,
+            durum,
+            simdi,
+            sonraki_kontrol,
+            olay.map(|o| (o, &[][..])),
+        )
+    }
+
+    pub(crate) fn durum_ve_bildirim_kaydet(
+        &self,
+        kaynak_adi: &str,
+        tur: &str,
+        durum: &Durum,
+        simdi: DateTime<Utc>,
+        sonraki_kontrol: DateTime<Utc>,
+        bildirim: Option<(&Olay, &[&str])>,
     ) -> Result<()> {
         let detaylar_json = serde_json::to_string(&durum.detaylar)?;
         let tx = self.conn.unchecked_transaction()?;
@@ -200,7 +250,14 @@ impl Depo {
             ],
         )?;
 
-        if let Some(olay) = olay {
+        if let Some((olay, kanallar)) = bildirim {
+            let json = serde_json::to_string(olay)?;
+            for kanal in kanallar {
+                tx.execute(
+                    "INSERT INTO bildirim_kuyrugu(kaynak,kanal,olay_json) VALUES (?1,?2,?3)",
+                    params![kaynak_adi, kanal, json],
+                )?;
+            }
             tx.execute(
                 "INSERT INTO durum_gecmisi (
                     kaynak_adi, tur, zaman, onceki_kod, yeni_kod,
