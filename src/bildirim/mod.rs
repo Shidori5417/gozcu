@@ -191,6 +191,21 @@ impl BildirimDagitici {
         self.kanallar.iter().map(|(_, k)| k.ad()).collect()
     }
 
+    pub(crate) async fn kanala_gonder(&self, ad: &str, olay: &Olay) -> Result<(), BildirimHatasi> {
+        let Some((sablon, kanal)) = self.kanallar.iter().find(|(_, k)| k.ad() == ad) else {
+            return Err(BildirimHatasi::Yapilandirma {
+                kanal: "dagitici",
+                mesaj: "kanal bulunamadı".into(),
+            });
+        };
+        let sablon = if sablon.is_empty() {
+            &self.varsayilan_sablon
+        } else {
+            sablon
+        };
+        kanal.gonder(&BildirimMesaji::olaydan(olay, sablon)).await
+    }
+
     /// Olayı tüm etkin kanallara gönderir; bir kanalın hatası diğerlerini durdurmaz.
     pub async fn olay_gonder(&self, olay: &Olay) -> Vec<(&'static str, BildirimHatasi)> {
         let mut hatalar = Vec::new();
