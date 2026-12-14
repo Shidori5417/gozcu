@@ -183,6 +183,13 @@ impl Depo {
             .transpose()
     }
 
+    #[cfg(test)]
+    pub(crate) fn bekleyen_bildirim_sayisi(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM bildirim_kuyrugu", [], |r| r.get(0))?)
+    }
+
     pub(crate) fn bildirimi_tamamla(&self, id: i64) -> Result<()> {
         self.conn
             .execute("DELETE FROM bildirim_kuyrugu WHERE id=?1", [id])?;

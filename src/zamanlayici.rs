@@ -143,8 +143,19 @@ impl Motor {
                     .siradaki_bildirim(ad, kanal)?;
                 let Some((id, olay)) = satir else { break };
                 if let Err(err) = self.dagitici.kanala_gonder(kanal, &olay).await {
-                    warn!(kanal, hata = %err, "bildirim sonraki kontrole ertelendi");
-                    break;
+                    if !err.kalici_mi() {
+                        warn!(kanal, hata = %err, "bildirim sonraki kontrole ertelendi");
+                        break;
+                    }
+                    // Kalıcı hata (ör. silinmiş webhook için HTTP 404): satırı kuyrukta
+                    // bırakmak arkasındaki tüm bildirimleri sonsuza dek bloklardı.
+                    warn!(
+                        kanal,
+                        kaynak = ad,
+                        olay = %olay.ozet,
+                        hata = %err,
+                        "bildirim kalıcı hata nedeniyle kuyruktan atıldı"
+                    );
                 }
                 self.depo
                     .lock()
@@ -724,5 +735,133 @@ mod tests {
         let mesajlar = gonderilenler.lock().unwrap().clone();
         assert_eq!(mesajlar.len(), 2);
         assert_eq!(mesajlar[1], "hedef: Çalışıyor -> BOŞTA");
+    }
+
+    /// "ESKI" içeren bildirimlere `ilk_hata` ile yanıt veren, diğerlerini başarıyla ileten kanal.
+    struct HataliKanal {
+        gonderilenler: Arc<Mutex<Vec<String>>>,
+        hata: fn() -> crate::bildirim::BildirimHatasi,
+        hata_sayisi: std::sync::atomic::AtomicU32,
+        en_cok_hata: u32,
+    }
+
+    #[async_trait]
+    impl BildirimKanali for HataliKanal {
+        fn ad(&self) -> &'static str {
+            "sahte"
+        }
+        async fn gonder(
+            &self,
+            mesaj: &crate::bildirim::BildirimMesaji,
+        ) -> Result<(), crate::bildirim::BildirimHatasi> {
+            use std::sync::atomic::Ordering::Relaxed;
+            if mesaj.govde.contains("ESKI")
+                && self.hata_sayisi.fetch_add(1, Relaxed) < self.en_cok_hata
+            {
+                return Err((self.hata)());
+            }
+            self.gonderilenler.lock().unwrap().push(mesaj.govde.clone());
+            Ok(())
+        }
+    }
+
+    /// Kuyruğa sırayla "ESKI" ve "YENI" etiketli iki olay koyup yalnızca `tek_kontrol` ile boşaltır.
+    fn kuyruklu_motor(
+        hata: fn() -> crate::bildirim::BildirimHatasi,
+        en_cok_hata: u32,
+    ) -> (Motor, Arc<Mutex<Vec<String>>>, tempfile::TempDir) {
+        let dir = tempdir().unwrap();
+        let depo = Depo::ac(&dir.path().join("gozcu.db")).unwrap();
+        let gonderilenler = Arc::new(Mutex::new(Vec::new()));
+        let dagitici = BildirimDagitici::kanallardan(
+            "{yeni}",
+            vec![(
+                None,
+                Box::new(HataliKanal {
+                    gonderilenler: gonderilenler.clone(),
+                    hata,
+                    hata_sayisi: std::sync::atomic::AtomicU32::new(0),
+                    en_cok_hata,
+                }),
+            )],
+        );
+        let t0 = Utc::now();
+        let d_eski = Durum::yeni("eski", "ESKI", DurumSinifi::Kritik);
+        let d_yeni = Durum::yeni("yeni", "YENI", DurumSinifi::Saglikli);
+        for durum in [&d_eski, &d_yeni] {
+            let olay = Olay::durum_degisti("hedef", "test", None, durum.clone(), t0);
+            depo.durum_ve_bildirim_kaydet(
+                "hedef",
+                "test",
+                durum,
+                t0,
+                t0,
+                Some((&olay, &["sahte"])),
+            )
+            .unwrap();
+        }
+        // Kayıtlı son durum "YENI"; kaynak aynı durumu döndürür, yalnızca kuyruk boşalır.
+        let kaynak = Arc::new(SahteKaynak {
+            ad: "hedef".to_owned(),
+            sonuclar: Mutex::new(vec![Ok(d_yeni.clone()), Ok(d_yeni.clone()), Ok(d_yeni)]),
+        });
+        let motor = Motor::yeni(
+            Arc::new(Yapilandirma::default()),
+            vec![KayitliKaynak {
+                kaynak,
+                aralik: StdDuration::from_secs(30),
+                onay_sayisi: 1,
+            }],
+            depo,
+            dagitici,
+        );
+        (motor, gonderilenler, dir)
+    }
+
+    fn kuyruk_uzunlugu(motor: &Motor) -> i64 {
+        motor
+            .depo
+            .lock()
+            .unwrap()
+            .bekleyen_bildirim_sayisi()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn kalici_hata_kuyrugun_basini_bloklamaz() {
+        // Silinmiş webhook: baştaki "ESKI" satırı HTTP 404 alır, sonraki olay yine de gider.
+        let (motor, gonderilenler, _dir) = kuyruklu_motor(
+            || crate::bildirim::BildirimHatasi::HttpDurum {
+                kanal: "sahte",
+                durum: 404,
+            },
+            u32::MAX,
+        );
+        assert_eq!(kuyruk_uzunlugu(&motor), 2);
+        motor.tek_kontrol("hedef", Utc::now()).await.unwrap();
+        assert_eq!(*gonderilenler.lock().unwrap(), vec!["YENI".to_owned()]);
+        assert_eq!(kuyruk_uzunlugu(&motor), 0, "kalıcı hatalı satır atılmalı");
+    }
+
+    #[tokio::test]
+    async fn gecici_hata_satiri_korur_ve_sirayi_bozmaz() {
+        // Geçici hata (HTTP 503): ilk denemede kuyruk durur, ikinci kontrolde sırayla gider.
+        let (motor, gonderilenler, _dir) = kuyruklu_motor(
+            || crate::bildirim::BildirimHatasi::HttpDurum {
+                kanal: "sahte",
+                durum: 503,
+            },
+            1,
+        );
+        motor.tek_kontrol("hedef", Utc::now()).await.unwrap();
+        assert!(gonderilenler.lock().unwrap().is_empty());
+        assert_eq!(kuyruk_uzunlugu(&motor), 2, "geçici hatada satır korunmalı");
+
+        motor.tek_kontrol("hedef", Utc::now()).await.unwrap();
+        assert_eq!(
+            *gonderilenler.lock().unwrap(),
+            vec!["ESKI".to_owned(), "YENI".to_owned()]
+        );
+        assert_eq!(kuyruk_uzunlugu(&motor), 0);
     }
 }

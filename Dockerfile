@@ -1,9 +1,9 @@
 # Derleme aşaması
 FROM rust:1-slim-bookworm AS build
 WORKDIR /src
-COPY Cargo.toml Cargo.lock* ./
+COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-RUN cargo build --release
+RUN cargo build --release --locked
 
 # Çalışma aşaması
 FROM debian:bookworm-slim
