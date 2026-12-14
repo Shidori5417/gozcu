@@ -41,6 +41,24 @@ pub enum BildirimHatasi {
     Yapilandirma { kanal: &'static str, mesaj: String },
 }
 
+impl BildirimHatasi {
+    /// Aynı bildirimi yeniden denemenin anlamsız olduğu kalıcı hata mı?
+    ///
+    /// Silinmiş webhook (404), geçersiz token (401/403) gibi 4xx yanıtları ve
+    /// yapılandırma hataları kalıcıdır: kuyrukta bekletmek arkasındaki tüm
+    /// bildirimleri sonsuza dek bloklar. Ağ hataları, 5xx, 408/425 ve hız sınırı
+    /// (429) geçicidir; satır kuyrukta kalır ve sonraki kontrolde yeniden denenir.
+    pub fn kalici_mi(&self) -> bool {
+        match self {
+            Self::Tasima { .. } | Self::HizSiniri { .. } => false,
+            Self::HttpDurum { durum, .. } => {
+                (400..500).contains(durum) && !matches!(durum, 408 | 425 | 429)
+            }
+            Self::Yapilandirma { .. } => true,
+        }
+    }
+}
+
 /// Kanaldan bağımsız bildirim içeriği.
 #[derive(Debug, Clone)]
 pub struct BildirimMesaji {
@@ -290,4 +308,38 @@ pub(crate) async fn istek_gonder_tekrarli(
 #[allow(dead_code)]
 pub(crate) fn varsayilan_zaman_asimi() -> Duration {
     VARSAYILAN_ZAMAN_ASIMI
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kalici_ve_gecici_hatalar_ayrilir() {
+        let http = |durum| BildirimHatasi::HttpDurum {
+            kanal: "discord",
+            durum,
+        };
+        for kalici in [400, 401, 403, 404, 410] {
+            assert!(http(kalici).kalici_mi(), "{kalici} kalıcı olmalı");
+        }
+        for gecici in [408, 425, 429, 500, 502, 503] {
+            assert!(!http(gecici).kalici_mi(), "{gecici} geçici olmalı");
+        }
+        let tasima = BildirimHatasi::Tasima {
+            kanal: "ntfy",
+            mesaj: "bağlantı reddedildi".into(),
+        };
+        assert!(!tasima.kalici_mi());
+        let hiz = BildirimHatasi::HizSiniri {
+            kanal: "telegram",
+            bekleme_sn: 60.0,
+        };
+        assert!(!hiz.kalici_mi());
+        let yapilandirma = BildirimHatasi::Yapilandirma {
+            kanal: "dagitici",
+            mesaj: "kanal bulunamadı".into(),
+        };
+        assert!(yapilandirma.kalici_mi());
+    }
 }
